@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "UserBudget": {
+      "title": "UserBudget",
+      "description": "Per-user monthly budget record stored at /users/{userId}. Contains no PII (no email/phone/address).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "budget": {
+          "type": "number",
+          "description": "Monthly budget amount in MAD (0 to 100000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every budget change."
+        }
+      },
+      "required": ["ownerId", "budget", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A single expense entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expense amount in MAD (> 0 and <= 100000000)."
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Category emoji icon."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Moroccan category label."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short expense note or category fallback."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "clientOrder": {
+          "type": "number",
+          "description": "Numeric timestamp used for deterministic descending order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on creation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "amount",
+        "icon",
+        "category",
+        "note",
+        "date",
+        "clientOrder",
+        "createdAt"
+      ]
+    },
+    "CreditEntry": {
+      "title": "CreditEntry",
+      "description": "A personal credit/lending ledger entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["to_me", "i_owe"],
+          "description": "Direction of credit: to_me (lent) or i_owe (borrowed)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Counterparty person name."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Credit amount in MAD (> 0 and <= 100000000)."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional short note."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "clientOrder": {
+          "type": "number",
+          "description": "Numeric timestamp used for deterministic descending order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set once on creation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "name",
+        "amount",
+        "date",
+        "clientOrder",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserBudget" },
+      "description": "Owner-private monthly budget record. No PII stored."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Owner-private expense records for cloud sync."
+    },
+    "/users/{userId}/credits/{creditId}": {
+      "schema": { "$ref": "#/entities/CreditEntry" },
+      "description": "Owner-private credit ledger records for cloud sync."
+    }
+  }
+}

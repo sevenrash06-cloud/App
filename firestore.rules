@@ -1,0 +1,180 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentOwnerMatches(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidDateString(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidUserBudget(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.budget is number
+        && data.budget >= 0
+        && data.budget <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000
+        && data.icon is string
+        && data.icon.size() >= 1
+        && data.icon.size() <= 16
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 32
+        && data.note is string
+        && data.note.size() >= 1
+        && data.note.size() <= 80
+        && isValidDateString(data.date)
+        && data.clientOrder is number
+        && data.clientOrder > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCredit(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.type is string
+        && (data.type == 'to_me' || data.type == 'i_owe')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000
+        && (!('note' in data) || (data.note is string && data.note.size() <= 80))
+        && isValidDateString(data.date)
+        && data.clientOrder is number
+        && data.clientOrder > 0
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['ownerId', 'budget', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'budget', 'createdAt', 'updatedAt'])
+        && isValidUserBudget(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserBudget(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['budget', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(expenseId)
+          && incoming().keys().hasAll(['ownerId', 'amount', 'icon', 'category', 'note', 'date', 'clientOrder', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'amount', 'icon', 'category', 'note', 'date', 'clientOrder', 'createdAt'])
+          && isValidExpense(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentOwnerMatches(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'icon', 'category', 'note', 'date'])
+          && parentOwnerMatches(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(expenseId)
+          && parentOwnerMatches(userId);
+      }
+
+      match /credits/{creditId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(creditId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(creditId)
+          && incoming().keys().hasAll(['ownerId', 'type', 'name', 'amount', 'date', 'clientOrder', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'type', 'name', 'amount', 'note', 'date', 'clientOrder', 'createdAt'])
+          && isValidCredit(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentOwnerMatches(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(creditId)
+          && isValidCredit(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'name', 'amount', 'note', 'date'])
+          && parentOwnerMatches(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(creditId)
+          && parentOwnerMatches(userId);
+      }
+    }
+  }
+}

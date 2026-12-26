@@ -1,0 +1,8 @@
+{
+  "name": "Chhalbqa",
+  "description": "تطبيق مغربي بالدارجة المغربية لتتبع مصاريف الدار اليومية وإدارة الميزانية الشخصية بطريقة ساهلة",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
